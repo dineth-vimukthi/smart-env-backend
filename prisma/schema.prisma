@@ -1,0 +1,125 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  UNKNOWN
+}
+
+enum EnvironmentStatus {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum LightStatus {
+  DARK
+  NORMAL
+  BRIGHT
+}
+
+enum AlertType {
+  HIGH_TEMPERATURE
+  LOW_TEMPERATURE
+  HIGH_HUMIDITY
+  LOW_HUMIDITY
+  LOW_LIGHT
+  HIGH_LIGHT
+  DEVICE_OFFLINE
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  ACTIVE
+  RESOLVED
+}
+
+model Device {
+  id              String          @id @default(uuid()) @db.Uuid
+  deviceId        String          @unique @db.VarChar(100)
+  name            String          @db.VarChar(200)
+  location        String?         @db.VarChar(200)
+  description     String?
+  status          DeviceStatus    @default(UNKNOWN)
+  lastSeenAt      DateTime?
+  firmwareVersion String?         @db.VarChar(100)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  readings        SensorReading[]
+  alerts          Alert[]
+  settings        DeviceSetting?
+}
+
+model SensorReading {
+  id                String            @id @default(uuid()) @db.Uuid
+  deviceId          String            @db.VarChar(100)
+  temperature       Decimal           @db.Decimal(6, 2)
+  humidity          Decimal           @db.Decimal(5, 2)
+  light             Decimal           @db.Decimal(12, 2)
+  motion            Boolean
+  motionCount       Int
+  temperatureStatus EnvironmentStatus
+  humidityStatus    EnvironmentStatus
+  lightStatus       LightStatus
+  wifiSignal        Int
+  recordedAt        DateTime
+  createdAt         DateTime          @default(now())
+  device            Device            @relation(fields: [deviceId], references: [deviceId], onDelete: Cascade)
+  alerts            Alert[]
+
+  @@index([deviceId])
+  @@index([recordedAt])
+  @@index([deviceId, recordedAt])
+}
+
+model Alert {
+  id          String         @id @default(uuid()) @db.Uuid
+  deviceId    String         @db.VarChar(100)
+  readingId   String?        @db.Uuid
+  type        AlertType
+  severity    AlertSeverity
+  message     String
+  value       Decimal?       @db.Decimal(12, 2)
+  threshold   Decimal?       @db.Decimal(12, 2)
+  status      AlertStatus    @default(ACTIVE)
+  triggeredAt DateTime       @default(now())
+  resolvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  device      Device         @relation(fields: [deviceId], references: [deviceId], onDelete: Cascade)
+  reading     SensorReading? @relation(fields: [readingId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId])
+  @@index([status])
+  @@index([type])
+  @@index([triggeredAt])
+  @@index([deviceId, status, type])
+}
+
+model DeviceSetting {
+  id                      String   @id @default(uuid()) @db.Uuid
+  deviceId                String   @unique @db.VarChar(100)
+  highTemperature         Decimal  @default(30) @db.Decimal(6, 2)
+  lowTemperature          Decimal  @default(18) @db.Decimal(6, 2)
+  highHumidity            Decimal  @default(75) @db.Decimal(5, 2)
+  lowHumidity             Decimal  @default(30) @db.Decimal(5, 2)
+  lowLight                Decimal  @default(500) @db.Decimal(12, 2)
+  highLight               Decimal  @default(3000) @db.Decimal(12, 2)
+  samplingIntervalSeconds Int      @default(2)
+  publishIntervalSeconds  Int      @default(10)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  device                  Device   @relation(fields: [deviceId], references: [deviceId], onDelete: Cascade)
+}
